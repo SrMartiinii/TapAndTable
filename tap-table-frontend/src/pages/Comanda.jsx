@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import axios from 'axios';
+import api, { mensajeDeError } from '../services/api';
 
 function Comanda() {
   const navigate = useNavigate();
@@ -16,14 +16,15 @@ function Comanda() {
   const [cobrando, setCobrando] = useState(false);
   const [error, setError] = useState('');
 
-  const cargarDatos = async () => {
+  // Carga carta + comanda de la mesa. useCallback para poder usarla en el useEffect
+  const cargarDatos = useCallback(async () => {
     try {
       setLoading(true);
       setError('');
 
       const [productosRes, comandaRes] = await Promise.all([
-        axios.get('http://localhost:3001/api/productos'),
-        axios.get(`http://localhost:3001/api/comandas/mesa/${id}`),
+        api.get('/productos'),
+        api.get(`/comandas/mesa/${id}`),
       ]);
 
       const productosBackend = productosRes.data.productos || [];
@@ -52,15 +53,15 @@ function Comanda() {
       }
     } catch (err) {
       console.error(err);
-      setError('No se pudieron cargar los datos de la comanda');
+      setError(mensajeDeError(err, 'No se pudieron cargar los datos de la comanda'));
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
     cargarDatos();
-  }, [id]);
+  }, [cargarDatos]);
 
   const categorias = useMemo(() => {
     return [...new Set(productos.map((producto) => producto.categoria))];
@@ -91,14 +92,14 @@ function Comanda() {
       setAddingProductId(producto.id);
       setError('');
 
-      await axios.post(`http://localhost:3001/api/comandas/${comandaId}/productos`, {
+      await api.post(`/comandas/${comandaId}/productos`, {
         productoId: producto.id,
       });
 
       await cargarDatos();
     } catch (err) {
       console.error(err);
-      setError('No se pudo añadir el producto');
+      setError(mensajeDeError(err, 'No se pudo añadir el producto'));
     } finally {
       setAddingProductId(null);
     }
@@ -111,14 +112,14 @@ function Comanda() {
       setUpdatingProductoId(productoId);
       setError('');
 
-      await axios.patch(
-        `http://localhost:3001/api/comandas/${comandaId}/productos/${productoId}/restar`
+      await api.patch(
+        `/comandas/${comandaId}/productos/${productoId}/restar`
       );
 
       await cargarDatos();
     } catch (err) {
       console.error(err);
-      setError('No se pudo restar el producto');
+      setError(mensajeDeError(err, 'No se pudo restar el producto'));
     } finally {
       setUpdatingProductoId(null);
     }
@@ -131,14 +132,14 @@ function Comanda() {
       setUpdatingProductoId(productoId);
       setError('');
 
-      await axios.delete(
-        `http://localhost:3001/api/comandas/${comandaId}/productos/${productoId}`
+      await api.delete(
+        `/comandas/${comandaId}/productos/${productoId}`
       );
 
       await cargarDatos();
     } catch (err) {
       console.error(err);
-      setError('No se pudo eliminar el producto');
+      setError(mensajeDeError(err, 'No se pudo eliminar el producto'));
     } finally {
       setUpdatingProductoId(null);
     }
@@ -151,12 +152,12 @@ function Comanda() {
       setCobrando(true);
       setError('');
 
-      await axios.patch(`http://localhost:3001/api/comandas/${comandaId}/cobrar`);
+      await api.patch(`/comandas/${comandaId}/cobrar`);
 
       navigate('/mesas');
     } catch (err) {
       console.error(err);
-      setError('No se pudo cobrar la mesa');
+      setError(mensajeDeError(err, 'No se pudo cobrar la mesa'));
     } finally {
       setCobrando(false);
     }
@@ -329,8 +330,13 @@ function Comanda() {
                 <h3>{formatearPrecio(totalPedido)}</h3>
               </div>
 
-              <button type="button" className="primary-action pedido-button">
-                Confirmar pedido
+              <button
+                type="button"
+                className="primary-action pedido-button"
+                onClick={cobrarMesa}
+                disabled={cobrando || pedidoActual.length === 0}
+              >
+                {cobrando ? 'Cobrando...' : 'Cobrar mesa'}
               </button>
             </div>
           </div>
