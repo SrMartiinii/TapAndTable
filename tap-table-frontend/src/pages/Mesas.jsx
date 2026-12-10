@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import api, { mensajeDeError } from '../services/api';
 
 function Mesas() {
   const navigate = useNavigate();
@@ -15,11 +15,11 @@ function Mesas() {
         setLoading(true);
         setError('');
 
-        const response = await axios.get('http://localhost:3001/api/mesas');
+        const response = await api.get('/mesas');
         setMesas(response.data.mesas || []);
       } catch (err) {
         console.error(err);
-        setError('No se pudieron cargar las mesas');
+        setError(mensajeDeError(err, 'No se pudieron cargar las mesas'));
       } finally {
         setLoading(false);
       }
@@ -129,9 +129,14 @@ function Mesas() {
           <button
             className="primary-action"
             type="button"
-            onClick={() => navigate('/comanda/1')}
+            onClick={() => {
+              // Abre la primera mesa libre, en vez de una fija
+              const libre = mesas.find((mesa) => mesa.estado === 'libre');
+              if (libre) navigate(`/comanda/${libre.id}`);
+            }}
+            disabled={!mesas.some((mesa) => mesa.estado === 'libre')}
           >
-            Nueva mesa
+            Abrir mesa libre
           </button>
         </div>
       </section>

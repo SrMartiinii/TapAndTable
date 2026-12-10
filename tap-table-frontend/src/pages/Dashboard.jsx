@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import api, { mensajeDeError } from '../services/api';
+import { useAuth } from '../context/useAuth';
 
 function Dashboard() {
   const navigate = useNavigate();
+  const { usuario, esAdmin } = useAuth();
 
   const [resumen, setResumen] = useState({
     mesasLibres: 0,
@@ -22,13 +24,13 @@ function Dashboard() {
         setLoading(true);
         setError('');
 
-        const response = await axios.get('http://localhost:3001/api/dashboard');
+        const response = await api.get('/dashboard');
 
         setResumen(response.data.resumen || {});
         setMesasRecientes(response.data.mesasRecientes || []);
       } catch (err) {
         console.error(err);
-        setError('No se pudieron cargar los datos del dashboard');
+        setError(mensajeDeError(err, 'No se pudieron cargar los datos del dashboard'));
       } finally {
         setLoading(false);
       }
@@ -80,17 +82,12 @@ function Dashboard() {
     },
     {
       id: 2,
-      titulo: 'Nueva comanda',
-      texto: 'Accede al módulo de pedidos y añade productos.',
-      ruta: '/comanda/1',
-    },
-    {
-      id: 3,
       titulo: 'Panel admin',
       texto: 'Controla carta, precios y productos activos.',
       ruta: '/admin',
+      soloAdmin: true,
     },
-  ];
+  ].filter((acceso) => !acceso.soloAdmin || esAdmin);
 
   const obtenerTextoEstado = (estado) => {
     switch (estado) {
@@ -140,7 +137,7 @@ function Dashboard() {
       <section className="dashboard-hero">
         <div>
           <p className="section-badge">Panel general</p>
-          <h1>Bienvenido a Tap&Table</h1>
+          <h1>Hola, {usuario.nombre.split(' ')[0]}</h1>
           <p className="dashboard-subtext">
             Supervisa el estado del local, consulta las ventas del día y accede
             rápidamente a los módulos principales del sistema.

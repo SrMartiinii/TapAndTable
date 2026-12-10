@@ -1,5 +1,21 @@
 import pool from '../config/db.js';
 
+// Comprueba dentro de la transacción que la comanda existe y sigue abierta.
+// Bloquea la fila (FOR UPDATE) para que dos camareros no la toquen a la vez.
+// Devuelve null si todo va bien, o { status, message } con el motivo del rechazo.
+const comprobarComandaAbierta = async (connection, comandaId) => {
+  const [rows] = await connection.query(
+    'SELECT id, estado FROM comandas WHERE id = ? LIMIT 1 FOR UPDATE',
+    [comandaId]
+  );
+
+  if (rows.length === 0) return { status: 404, message: 'Comanda no encontrada' };
+  if (rows[0].estado !== 'abierta') {
+    return { status: 400, message: 'La comanda ya está cobrada y no se puede modificar' };
+  }
+  return null;
+};
+
 export const getComandaByMesa = async (req, res) => {
   const { mesaId } = req.params;
 
@@ -7,6 +23,13 @@ export const getComandaByMesa = async (req, res) => {
 
   try {
     await connection.beginTransaction();
+
+    // Si la mesa no existe, avisamos con 404 en vez de fallar al crear la comanda
+    const [mesas] = await connection.query('SELECT id FROM mesas WHERE id = ? LIMIT 1', [mesaId]);
+    if (mesas.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ ok: false, message: 'Mesa no encontrada' });
+    }
 
     const [comandas] = await connection.query(
       `
@@ -97,6 +120,12 @@ export const addProductoToComanda = async (req, res) => {
 
   try {
     await connection.beginTransaction();
+
+    const rechazo = await comprobarComandaAbierta(connection, comandaId);
+    if (rechazo) {
+      await connection.rollback();
+      return res.status(rechazo.status).json({ ok: false, message: rechazo.message });
+    }
 
     const [productos] = await connection.query(
       `
@@ -203,6 +232,12 @@ export const restarProductoDeComanda = async (req, res) => {
   try {
     await connection.beginTransaction();
 
+    const rechazo = await comprobarComandaAbierta(connection, comandaId);
+    if (rechazo) {
+      await connection.rollback();
+      return res.status(rechazo.status).json({ ok: false, message: rechazo.message });
+    }
+
     const [detalleExistente] = await connection.query(
       `
       SELECT id, cantidad
@@ -289,6 +324,12 @@ export const eliminarProductoDeComanda = async (req, res) => {
 
   try {
     await connection.beginTransaction();
+
+    const rechazo = await comprobarComandaAbierta(connection, comandaId);
+    if (rechazo) {
+      await connection.rollback();
+      return res.status(rechazo.status).json({ ok: false, message: rechazo.message });
+    }
 
     const [detalleExistente] = await connection.query(
       `
